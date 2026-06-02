@@ -43,6 +43,12 @@ def generate_base_click(ip):
 def generate_session(session_id):
 
     is_bot = np.random.rand() > HUMAN_RATIO
+
+    # ---------------- MIXED SESSION ----------------
+    mixed_session = False
+    if is_bot and np.random.rand() < 0.3:
+        mixed_session = True
+
     session = []
 
     session_length = np.random.randint(3, 15) if not is_bot else np.random.randint(8, 30)
@@ -62,6 +68,14 @@ def generate_session(session_id):
 
     for i in range(session_length):
 
+        # ---------------- DYNAMIC BEHAVIOR SHIFT ----------------
+        if i > 0 and np.random.rand() < 0.15:
+            interaction_level *= np.random.uniform(0.7, 1.3)
+
+        # IP rotation (bot behavior)
+        if is_bot and np.random.rand() < 0.1:
+            ip = random.choice(GLOBAL_IP_POOL)
+
         click = generate_base_click(ip)
 
         # occasional ad variation
@@ -72,11 +86,17 @@ def generate_session(session_id):
         click["ad_id"] = ad
         click["publisher_id"] = publisher
 
+        # ---------------- MIXED BEHAVIOR ----------------
+        if mixed_session:
+            is_current_bot = np.random.rand() > 0.5
+        else:
+            is_current_bot = is_bot
+
         # ---------------- HUMAN ----------------
-        if not is_bot:
+        if not is_current_bot:
 
             duration = np.random.lognormal(1.2, 0.6) * interaction_level
-            mouse = np.random.normal(250, 120)   # overlap
+            mouse = np.random.normal(250, 120)
             scroll = np.random.beta(2, 5) * 100
             keystrokes = 0 if np.random.rand() < 0.5 else np.random.poisson(20)
             gap = np.random.lognormal(1.0, 0.8)
@@ -84,19 +104,18 @@ def generate_session(session_id):
             label = 0
 
         # ---------------- BOT ----------------
-        else:
+        elif is_current_bot:
 
-            # stealth bots (look human)
             if stealth_mode:
                 duration = np.random.lognormal(1.1, 0.6)
-                mouse = np.random.normal(220, 140)   # overlap
+                mouse = np.random.normal(220, 140)
                 scroll = np.random.beta(2.5, 4) * 100
                 keystrokes = np.random.poisson(8)
                 gap = np.random.lognormal(0.8, 0.9)
 
             else:
                 duration = np.random.exponential(0.3)
-                mouse = np.random.normal(150, 150)   # overlapping!
+                mouse = np.random.normal(150, 150)
                 scroll = np.random.beta(1.5, 8) * 100
                 keystrokes = 0
                 gap = np.random.exponential(0.5)
@@ -107,12 +126,24 @@ def generate_session(session_id):
         if burst_mode:
             gap *= 0.2
 
-        # add noise (IMPORTANT)
+        # ---------------- NOISE ADDITION ----------------
         mouse += np.random.normal(0, 50)
+        scroll += np.random.normal(0, 10)
+        duration += np.random.normal(0, 0.3)
 
-        # clean values
+        # simulate missing tracking
+        if np.random.rand() < 0.05:
+            mouse = 0
+        if np.random.rand() < 0.05:
+            scroll = 0
+
+        # irregular spikes
+        if np.random.rand() < 0.1:
+            gap *= np.random.uniform(2, 5)
+
         gap = max(0.01, gap)
 
+        # ---------------- FINAL VALUES ----------------
         click["click_duration"] = round(max(0.01, duration), 2)
         click["mouse_movement"] = int(max(0, mouse))
         click["scroll_depth"] = int(min(100, max(0, scroll)))
@@ -133,15 +164,20 @@ def generate_session(session_id):
         click["country"] = random.choice(COUNTRIES)
         click["network_type"] = random.choice(NETWORK_TYPES)
 
-        # ---------------- ADVANCED PATTERNS ----------------
+        # ---------------- PATTERNS ----------------
         click["burst_pattern"] = 1 if gap < 0.5 else 0
         click["consistent_timing"] = int(0.5 < gap < 1.5)
 
         # conversions
-        click["conversion"] = 1 if (not is_bot and np.random.rand() < 0.1) else 0
+        click["conversion"] = 1 if (not is_current_bot and np.random.rand() < 0.1) else 0
 
-        # label noise
-        if np.random.rand() < 0.08:
+        # ---------------- INTELLIGENT LABEL NOISE ----------------
+        if (
+            0.5 < gap < 2 and
+            100 < mouse < 300 and
+            10 < scroll < 60 and
+            np.random.rand() < 0.05
+        ):
             label = 1 - label
 
         click["is_fraudulent"] = label
